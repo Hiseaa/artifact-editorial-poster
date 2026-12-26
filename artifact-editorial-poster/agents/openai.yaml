@@ -1,0 +1,4 @@
+interface:
+  display_name: "Artifact Editorial Poster · 器物纸志 v1.0"
+  short_description: "Create context-responsive researched artifact posters"
+  default_prompt: "Use $artifact-editorial-poster to identify this object, research it, enhance the photograph faithfully, and create a context-responsive poster derived from its own material, period, and form."
