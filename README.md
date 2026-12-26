@@ -44,6 +44,14 @@
 - **准确的文字输出**  
   默认不在海报中加入识别依据、识别置信度、页码、虚构馆藏章、二维码或无意义编号。
 
+### 安装
+
+从仓库复制 [artifact-editorial-poster](./artifact-editorial-poster/) 文件夹，或解压 [技能压缩包](./Artifact-Editorial-Poster-器物纸志-v1.0.zip) 取得同名文件夹。将整个文件夹放进目标项目的 `.agents/skills/` 中，保留 `agents/`、`references/` 和 `scripts/`。只需安装一份。
+
+确认入口为 `.agents/skills/artifact-editorial-poster/SKILL.md`。在项目中打开 Codex，输入 `$` 查找技能。若未显示，请检查文件夹层级并重启 Codex。
+
+资料核验需要联网检索，生成视觉底图需要图像工具。辅助脚本使用 Python 和 Pillow，排版时需提供覆盖目标语言的字体。文末有[脚本示例和测试命令](#local-scripts)。
+
 ### 使用方法
 
 安装后，在 Codex 对话中上传文物照片，并调用：
@@ -152,6 +160,14 @@ Instead of applying a generic historical template, the Skill derives its backgro
 - **Controlled information design**  
   Omits recognition notes, confidence labels, page numbers, fake museum marks, QR codes, and decorative counters unless explicitly requested.
 
+### Installation
+
+Copy the [skill folder](./artifact-editorial-poster/) from this repository or extract [the skill ZIP](./Artifact-Editorial-Poster-器物纸志-v1.0.zip). Place the entire `artifact-editorial-poster` folder under `.agents/skills/` in your project. Keep `agents/`, `references/` and `scripts/` together. Install just one copy.
+
+Check that `.agents/skills/artifact-editorial-poster/SKILL.md` exists. Open the project in Codex and type `$` to find the skill. If it is missing, check the folder depth and restart Codex.
+
+External verification requires web access. Creating the visual plate requires an image tool. For the Python helpers and font requirements, see [Local scripts](#local-scripts).
+
 ### How to use
 
 After installation, upload an artifact photograph in Codex and invoke:
@@ -224,14 +240,35 @@ It is intended for editorial presentation, museum-visit records, cultural commun
 ## Repository contents
 
 ```text
-artifact-editorial-poster/
-├── SKILL.md
-├── agents/
-├── references/
-├── scripts/
+.
+├── artifact-editorial-poster/
+│   ├── SKILL.md
+│   ├── agents/openai.yaml
+│   ├── references/
+│   └── scripts/
+├── tests/
 ├── README.md
-├── README_EN.md
-└── artifact-editorial-poster-v1.0.zip
+└── Artifact-Editorial-Poster-器物纸志-v1.0.zip
+```
+
+## Local scripts
+
+从技能目录运行以下命令，按实际情况替换示例文件名。脚本已在 Python 3.10 下测试，依赖 Pillow 9.1 或更高版本。文案格式见[排版指南](./artifact-editorial-poster/references/typography-and-copy.md#deterministic-typesetting)。
+
+Run these examples from the skill folder with your own input files. The helpers use Python (tested on 3.10) and Pillow 9.1 or later. See the [copy JSON example](./artifact-editorial-poster/references/typography-and-copy.md#deterministic-typesetting). Choose a font that supports your text. The emblem command needs a grayscale mask or a transparent source image.
+
+```sh
+python -m pip install "Pillow>=9.1"
+python scripts/inspect_image.py photo.jpg
+python scripts/build_title_emblem.py photo.jpg emblem.png --mask mask.png
+python scripts/typeset_poster.py plate.png copy.json poster.png --font font.ttf
+python scripts/validate_output.py poster.png --copy copy.json
+```
+
+在仓库根目录运行离线测试 / Run offline tests from the repository root:
+
+```sh
+python -B -m unittest discover -s tests -v
 ```
 
 ## Version

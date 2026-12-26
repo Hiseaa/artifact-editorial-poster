@@ -7,7 +7,9 @@ import argparse
 import json
 from pathlib import Path
 
-from PIL import Image, ImageColor, ImageDraw, ImageFont
+from PIL import Image, ImageColor, ImageDraw, ImageFont, ImageOps
+
+from editorial_record import read_record
 
 
 def parse_color(value: str) -> tuple[int, int, int, int]:
@@ -22,6 +24,10 @@ def load_font(path: Path, size: int) -> ImageFont.FreeTypeFont:
 
 
 def wrap_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFont, width: int) -> list[str]:
+    def fits(line: str) -> bool:
+        left, _, right, _ = draw.textbbox((0, 0), line, font=font)
+        return right - min(0, left) <= width
+
     lines: list[str] = []
     for paragraph in text.splitlines() or [""]:
         if not paragraph:
@@ -32,12 +38,23 @@ def wrap_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFont
         separator = " " if " " in paragraph else ""
         for token in tokens:
             candidate = token if not current else current + separator + token
-            if draw.textbbox((0, 0), candidate, font=font)[2] <= width:
+            if fits(candidate):
                 current = candidate
-            else:
-                if current:
-                    lines.append(current)
+                continue
+            if current:
+                lines.append(current)
+            if fits(token):
                 current = token
+                continue
+            # A long identifier or a run of CJK text can exceed a line on its own.
+            current = ""
+            for char in token:
+                if not fits(current + char):
+                    if not fits(char):
+                        raise SystemExit("A character is wider than the text panel. Enlarge the panel.")
+                    lines.append(current)
+                    current = ""
+                current += char
         if current:
             lines.append(current)
     return lines
@@ -54,7 +71,8 @@ def draw_lines(draw: ImageDraw.ImageDraw, xy: tuple[int, int], lines: list[str],
     step = line_height(font, leading)
     for line in lines:
         if line:
-            draw.text((x, y), line, font=font, fill=fill)
+            left = draw.textbbox((0, 0), line, font=font)[0]
+            draw.text((x - min(0, left), y), line, font=font, fill=fill)
         y += step
     return y
 
@@ -88,14 +106,20 @@ def main() -> None:
     if not 0 <= args.panel_opacity <= 255:
         parser.error("--panel-opacity must be between 0 and 255")
 
-    record = json.loads(args.copy.read_text(encoding="utf-8"))
-    if not str(record.get("title", "")).strip():
-        parser.error("copy JSON requires a non-empty 'title'")
+    try:
+        record = read_record(args.copy)
+    except (OSError, ValueError) as exc:
+        parser.error(f"Could not read editorial record: {exc}")
 
-    image = Image.open(args.plate).convert("RGBA")
+    with Image.open(args.plate) as plate:
+        image = ImageOps.exif_transpose(plate).convert("RGBA")
     width, height = image.size
     margin = max(24, round(min(width, height) * 0.035))
     box = panel_box(image.size, args.placement, args.panel_fraction, margin)
+    left, top, right, bottom = box
+    inner = max(18, round(min(width, height) * 0.022))
+    if min(right - left, bottom - top) <= inner * 2:
+        parser.error("The panel has no space for text. Enlarge the panel or canvas.")
     overlay = Image.new("RGBA", image.size, (0, 0, 0, 0))
     overlay_draw = ImageDraw.Draw(overlay)
     panel_fill = parse_color(args.panel_color)[:3] + (args.panel_opacity,)
@@ -103,8 +127,6 @@ def main() -> None:
     composed = Image.alpha_composite(image, overlay)
     draw = ImageDraw.Draw(composed)
 
-    left, top, right, bottom = box
-    inner = max(18, round(min(width, height) * 0.022))
     x, y = left + inner, top + inner
     available_width = right - left - inner * 2
     available_height = bottom - top - inner * 2
@@ -142,8 +164,6 @@ def main() -> None:
                        fonts["body"], text, 1.45) + gap
 
     metadata = record.get("metadata", [])
-    if isinstance(metadata, str):
-        metadata = [metadata]
     for item in metadata:
         y = draw_lines(draw, (x, y), wrap_text(draw, str(item), fonts["meta"], available_width),
                        fonts["meta"], text, 1.3)

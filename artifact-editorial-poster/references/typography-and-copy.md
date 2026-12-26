@@ -87,7 +87,9 @@ Use `scripts/typeset_poster.py` when its standard panel suits the design. Supply
 }
 ```
 
-The script supports a bottom or side panel, explicit text color, paper color, margins, and user-supplied TrueType/OpenType fonts. For Chinese, pass a font with CJK coverage. Do not bundle a font unless its license permits redistribution.
+Use a non-empty string for `title`. Optional `subtitle`, `body` and `source` fields take strings. Supply `metadata` as a string or a list of strings. Omit unknown fields.
+
+The script supports a bottom or side panel, explicit text and panel colors, and user-supplied TrueType/OpenType fonts. Margins scale automatically. For Chinese, pass a font with CJK coverage. Do not bundle a font unless its license permits redistribution.
 
 After typesetting:
 

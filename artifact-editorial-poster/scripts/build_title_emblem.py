@@ -17,7 +17,8 @@ def odd(value: int) -> int:
 
 def load_mask(source: Image.Image, mask_path: Path | None) -> Image.Image:
     if mask_path:
-        return Image.open(mask_path).convert("L")
+        with Image.open(mask_path) as mask:
+            return ImageOps.exif_transpose(mask).convert("L")
     rgba = source.convert("RGBA")
     if rgba.getchannel("A").getextrema() != (255, 255):
         return rgba.getchannel("A")
@@ -46,9 +47,11 @@ def simplify(mask: Image.Image, size: int, close_radius: int, blur_radius: float
 
 
 def contour(mask: Image.Image, width: int) -> Image.Image:
-    outer = mask.filter(ImageFilter.MaxFilter(odd(width * 2 + 1)))
-    inner = mask.filter(ImageFilter.MinFilter(odd(width * 2 + 1)))
-    return ImageChops.subtract(outer, inner)
+    # The tight crop has no background at its extrema. Supply it even at zero output padding.
+    padded = ImageOps.expand(mask, border=width, fill=0)
+    outer = padded.filter(ImageFilter.MaxFilter(odd(width * 2 + 1)))
+    inner = padded.filter(ImageFilter.MinFilter(odd(width * 2 + 1)))
+    return ImageOps.crop(ImageChops.subtract(outer, inner), border=width)
 
 
 def main() -> None:
@@ -67,10 +70,12 @@ def main() -> None:
     if args.size < 64 or args.line_width < 1 or args.padding < 0:
         parser.error("Use --size >= 64, --line-width >= 1, and --padding >= 0")
 
-    source = Image.open(args.image)
-    mask = load_mask(source, args.mask)
+    with Image.open(args.image) as source:
+        mask = load_mask(ImageOps.exif_transpose(source), args.mask)
     simple = simplify(mask, args.size, args.close_radius, args.blur_radius)
     edge = contour(simple, args.line_width)
+    if not edge.getbbox():
+        parser.error("No visible outline remains. Check the mask or reduce smoothing.")
     rgba = Image.new("RGBA", (simple.width + args.padding * 2, simple.height + args.padding * 2), (0, 0, 0, 0))
     rgb = ImageColor.getrgb(args.color)
     ink = Image.new("RGBA", simple.size, (*rgb, 255))

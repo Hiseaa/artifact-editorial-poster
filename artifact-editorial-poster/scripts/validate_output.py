@@ -9,6 +9,8 @@ from pathlib import Path
 
 from PIL import Image
 
+from editorial_record import read_record
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -19,27 +21,32 @@ def main() -> None:
 
     errors: list[str] = []
     warnings: list[str] = []
-    with Image.open(args.poster) as image:
-        width, height = image.size
+    size = None
+    try:
+        with Image.open(args.poster) as image:
+            image.load()
+            size = image.size
+            mode = image.mode
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        errors.append(f"Could not decode poster: {exc}")
+    else:
+        width, height = size
         if min(width, height) < args.min_short_edge:
             warnings.append(f"Short edge is {min(width, height)} px; print and small type may be fragile.")
-        if image.mode not in ("RGB", "RGBA", "CMYK"):
-            warnings.append(f"Unexpected output mode: {image.mode}.")
+        if mode not in ("RGB", "RGBA", "CMYK"):
+            warnings.append(f"Unexpected output mode: {mode}.")
         if width == height:
             warnings.append("Square output detected; confirm that the requested poster ratio is intentional.")
 
-    record = None
     if args.copy:
         try:
-            record = json.loads(args.copy.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+            record = read_record(args.copy)
+        except (OSError, ValueError) as exc:
             errors.append(f"Could not read editorial record: {exc}")
-        if isinstance(record, dict):
-            if not str(record.get("title", "")).strip():
-                errors.append("Editorial record has no title.")
-            if not str(record.get("source", "")).strip():
+        else:
+            if not record.get("source", "").strip():
                 warnings.append("Editorial record has no compact source line.")
-            body = str(record.get("body", ""))
+            body = record.get("body", "")
             if len(body) > 700:
                 warnings.append("Body copy is unusually long for a poster; consider a companion catalog page.")
             forbidden = ("lorem ipsum", "TBD", "TODO")
@@ -50,7 +57,7 @@ def main() -> None:
 
     report = {
         "poster": str(args.poster.resolve()),
-        "size": [width, height],
+        "size": size,
         "errors": errors,
         "warnings": warnings,
         "passed": not errors,

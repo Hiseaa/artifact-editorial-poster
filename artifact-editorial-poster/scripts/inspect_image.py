@@ -7,12 +7,12 @@ import argparse
 import json
 from pathlib import Path
 
-from PIL import Image, ImageStat
+from PIL import Image, ImageOps, ImageStat
 
 
 def inspect(path: Path) -> dict:
     with Image.open(path) as source:
-        image = source.convert("RGB")
+        image = ImageOps.exif_transpose(source).convert("RGB")
         width, height = image.size
         pixels = width * height
         histogram = image.histogram()
